@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Land Area & Khata Hisas Calculator</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f4f4f9;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+        }
+
+        .calculator-container {
+            background-color: #ffffff;
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 550px;
+        }
+
+        h1 {
+            color: #1a5d1a;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+            font-size: 1.5rem;
+            text-align: center;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: #eafaea;
+            border-radius: 5px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .input-set {
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background-color: #fff;
+            flex-wrap: wrap; 
+        }
+
+        .input-group {
+            flex-grow: 1;
+            min-width: 80px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+            font-size: 0.9rem;
+        }
+
+        .unit-label {
+            font-size: 0.75rem;
+            color: #666;
+            display: block;
+            margin-top: 3px;
+        }
+
+        #current-entry-sqft-display {
+            padding: 8px;
+            background-color: #e9ecef;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            color: #27ae60;
+            align-self: center;
+            white-space: nowrap;
+            text-align: right;
+            border: 1px solid #ced4da;
+            min-width: 100px;
+        }
+
+        .button-row {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            margin-top: 10px;
+        }
+
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: opacity 0.2s;
+        }
+
+        #add-entry-btn { background-color: #27ae60; color: white; }
+        #clear-btn { background-color: #dc3545; color: white; }
+        .remove-btn { background-color: #f8d7da; color: #721c24; font-size: 0.8rem; }
+        #edit-last-entry-btn { background-color: #ffc107; color: #333; font-size: 0.8rem; }
+
+        .result-box {
+            margin-top: 20px;
+            padding: 15px;
+            border: 2px solid #27ae60;
+            border-radius: 5px;
+            background-color: #f0fff0;
+        }
+
+        .result-title { font-weight: 700; color: #1a5d1a; margin-bottom: 5px; }
+        .result-value { font-size: 1.2rem; font-weight: bold; color: #333; }
+
+        .added-entries-list {
+            max-height: 150px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+            border-radius: 5px;
+            background-color: #fafafa;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="calculator-container">
+    <h1>Patwari Land Calculator</h1>
+
+    <div class="controls">
+        <label>Select Operation:</label>
+        <select id="operation-select" onchange="switchOperationMode()">
+            <option value="add">Addition (+)</option>
+            <option value="subtract">Subtraction (-)</option>
+            <option value="multiply">Multiplication (×)</option>
+            <option value="divide">Division (÷)</option>
+            <option value="hisas">Hisas / Share Calculation</option>
+        </select>
+
+        <div id="operation-specific-ui"></div>
+        <div id="dynamic-input-container"></div>
+
+        <div class="button-row">
+            <button id="clear-btn" onclick="clearAllFields()">Clear All</button>
+        </div>
+    </div>
+    
+    <div id="entries-display-container" style="display: none;">
+        <div class="result-title">Entry History (<span id="entry-count">0</span>)</div>
+        <div class="added-entries-list">
+            <ol id="sequential-entries-list-ol"></ol>
+        </div>
+    </div>
+
+    <div class="result-box">
+        <div class="result-title" id="res-title">Live Result</div>
+        <div id="result-display" class="result-value">0 Kanal, 0 Marla, 0.00 Sq ft</div>
+    </div>
+</div>
+
+<script>
+    const SQ_FT_PER_MARLA = 272.25;
+    const MARLAS_PER_KANAL = 20;
+    const SQ_FT_PER_KANAL = 5445;
+
+    let sequentialEntries = []; 
+
+    function convertToSqFt(k, m, s) {
+        return (parseFloat(k)||0)*SQ_FT_PER_KANAL + (parseFloat(m)||0)*SQ_FT_PER_MARLA + (parseFloat(s)||0);
+    }
+
+    function formatResult(totalSqFt) {
+        const absVal = Math.abs(totalSqFt);
+        const k = Math.floor(absVal / SQ_FT_PER_KANAL);
+        let rem = absVal % SQ_FT_PER_KANAL;
+        const m = Math.floor(rem / SQ_FT_PER_MARLA);
+        const s = rem % SQ_FT_PER_MARLA;
+        return { kanal: k * (totalSqFt < 0 ? -1 : 1), marla: m, sqft: s };
+    }
+
+    function switchOperationMode() {
+        const op = document.getElementById('operation-select').value;
+        const ui = document.getElementById('operation-specific-ui');
+        const dyn = document.getElementById('dynamic-input-container');
+        const hist = document.getElementById('entries-display-container');
+        
+        ui.innerHTML = ''; dyn.innerHTML = ''; sequentialEntries = [];
+        hist.style.display = 'none';
+        document.getElementById('res-title').innerText = "Live Result";
+
+        if (op === 'add' || op === 'subtract') {
+            renderSequentialUI(op);
+        } else if (op === 'multiply' || op === 'divide') {
+            renderStaticUI(op);
+        } else if (op === 'hisas') {
+            renderHisasUI();
+        }
+        calculate();
+    }
+
+    function renderSequentialUI(op) {
+        const ui = document.getElementById('operation-specific-ui');
+        ui.innerHTML = `
+            <label>Measurement to ${op}:</label>
+            <div class="input-set">
+                <div class="input-group"><input type="number" id="k-in" placeholder="Kanal" oninput="updateInline()"><span class="unit-label">Kanal</span></div>
+                <div class="input-group"><input type="number" id="m-in" placeholder="Marla" oninput="updateInline()"><span class="unit-label">Marla</span></div>
+                <div class="input-group"><input type="number" id="s-in" placeholder="Sq ft" oninput="updateInline()" onkeydown="if(event.key==='Enter')addEntry()"><span class="unit-label">Sq ft</span></div>
+                <div id="current-entry-sqft-display">0.00 Sq ft</div>
+                <button id="add-entry-btn" onclick="addEntry()">Add</button>
+            </div>
+            <div class="button-row">
+                <button id="edit-last-entry-btn" onclick="editLast()">Edit Last</button>
+                <button class="remove-btn" onclick="removeLast()">Remove Last</button>
+            </div>`;
+        document.getElementById('entries-display-container').style.display = 'block';
+        document.getElementById('k-in').focus();
+    }
+
+    function renderStaticUI(op) {
+        const ui = document.getElementById('operation-specific-ui');
+        ui.innerHTML = `
+            <label>Measurement:</label>
+            <div class="input-set">
+                <div class="input-group"><input type="number" class="st-k" oninput="calculate()"><span class="unit-label">Kanal</span></div>
+                <div class="input-group"><input type="number" class="st-m" oninput="calculate()"><span class="unit-label">Marla</span></div>
+                <div class="input-group"><input type="number" class="st-s" oninput="calculate()"><span class="unit-label">Sq ft</span></div>
+            </div>
+            <label>${op === 'multiply' ? 'Multiplier (×)' : 'Divisor (÷)'}:</label>
+            <input type="number" id="scalar" oninput="calculate()">`;
+    }
+
+    function renderHisasUI() {
+        const ui = document.getElementById('operation-specific-ui');
+        document.getElementById('res-title').innerText = "Your Shared Area";
+        ui.innerHTML = `
+            <label>Total Khata Area & Total Shares:</label>
+            <div class="input-set">
+                <div class="input-group"><input type="number" id="h-tk" oninput="calculate()"><span class="unit-label">Total Kanal</span></div>
+                <div class="input-group"><input type="number" id="h-tm" oninput="calculate()"><span class="unit-label">Total Marla</span></div>
+                <div class="input-group"><input type="number" id="h-ts" oninput="calculate()"><span class="unit-label">Total Shares (Kul)</span></div>
+            </div>
+            <label>Your Share (Hissa):</label>
+            <input type="number" id="h-us" placeholder="e.g. 120" oninput="calculate()">`;
+    }
+
+    function addEntry() {
+        const k = document.getElementById('k-in'), m = document.getElementById('m-in'), s = document.getElementById('s-in');
+        if(k.value || m.value || s.value) {
+            sequentialEntries.push({k: k.value, m: m.value, s: s.value});
+            k.value = ''; m.value = ''; s.value = ''; k.focus();
+            renderList(); calculate();
+        }
+    }
+
+    function renderList() {
+        const ol = document.getElementById('sequential-entries-list-ol');
+        ol.innerHTML = '';
+        sequentialEntries.forEach(e => {
+            const li = document.createElement('li');
+            li.textContent = `${e.k||0} Kanal, ${e.m||0} Marla, ${parseFloat(e.s||0).toFixed(2)} Sq ft`;
+            ol.appendChild(li);
+        });
+        document.getElementById('entry-count').innerText = sequentialEntries.length;
+    }
+
+    function updateInline() {
+        const val = convertToSqFt(document.getElementById('k-in').value, document.getElementById('m-in').value, document.getElementById('s-in').value);
+        document.getElementById('current-entry-sqft-display').innerText = val.toFixed(2) + " Sq ft";
+    }
+
+    function calculate() {
+        const op = document.getElementById('operation-select').value;
+        let total = 0;
+
+        if (op === 'add' || op === 'subtract') {
+            total = sequentialEntries.reduce((acc, e, i) => {
+                const sq = convertToSqFt(e.k, e.m, e.s);
+                return (op === 'subtract' && i > 0) ? acc - sq : acc + sq;
+            }, 0);
+        } else if (op === 'multiply' || op === 'divide') {
+            const sq = convertToSqFt(document.querySelector('.st-k').value, document.querySelector('.st-m').value, document.querySelector('.st-s').value);
+            const scalar = parseFloat(document.getElementById('scalar').value);
+            if (!isNaN(scalar) && scalar !== 0) total = (op === 'multiply') ? sq * scalar : sq / scalar;
+        } else if (op === 'hisas') {
+            const tk = parseFloat(document.getElementById('h-tk').value) || 0;
+            const tm = parseFloat(document.getElementById('h-tm').value) || 0;
+            const ts = parseFloat(document.getElementById('h-ts').value);
+            const us = parseFloat(document.getElementById('h-us').value);
+            if (ts > 0 && us >= 0) {
+                const totalMarlas = (tk * 20) + tm;
+                total = (us / ts) * totalMarlas * SQ_FT_PER_MARLA;
+            }
+        }
+
+        const res = formatResult(total);
+        document.getElementById('result-display').innerText = `${res.kanal} Kanal, ${res.marla} Marla, ${res.sqft.toFixed(2)} Sq ft`;
+    }
+
+    function clearAllFields() { switchOperationMode(); }
+    function removeLast() { sequentialEntries.pop(); renderList(); calculate(); }
+    function editLast() { 
+        const e = sequentialEntries.pop(); 
+        if(e) { 
+            document.getElementById('k-in').value = e.k; 
+            document.getElementById('m-in').value = e.m; 
+            document.getElementById('s-in').value = e.s; 
+            updateInline(); renderList(); calculate(); 
+        } 
+    }
+
+    window.onload = switchOperationMode;
+</script>
+</body>
+</html>
